@@ -972,11 +972,12 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
 
   // ---------- Эрх, багц ----------
   const fmt = (n) => Number(n).toLocaleString("mn-MN").replace(/ /g, ",") + "₮";
-  const hasAccess = (movieId) => state.ents.some((e) => new Date(e.expires_at).getTime() > Date.now() && (e.movie_id == null || e.movie_id === movieId));
+  const hasAccess = (movieId) => { const m = state.movies.find((x) => x.id === movieId); const need = is18(m) ? "adult" : "std";
+    return state.ents.some((e) => new Date(e.expires_at).getTime() > Date.now() && (e.movie_id === movieId || (e.movie_id == null && (!e.scope || e.scope === "all" || e.scope === need)))); };
   async function loadAccess() {
     state.ents = []; state.isAdmin = false;
     if (sb && state.user) {
-      const [{ data }, adm] = await Promise.all([sb.from("entitlements").select("movie_id,expires_at").eq("user_id", state.user.id).gt("expires_at", new Date().toISOString()), sb.rpc("is_admin")]);
+      const [{ data }, adm] = await Promise.all([sb.from("entitlements").select("movie_id,expires_at,scope").eq("user_id", state.user.id).gt("expires_at", new Date().toISOString()), sb.rpc("is_admin")]);
       state.ents = data || []; state.isAdmin = adm?.data === true;
     }
     const sub = state.ents.filter((e) => e.movie_id == null).sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0];
@@ -986,10 +987,11 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
   }
   async function loadPlans() {
     if (!sb) return;
-    const { data } = await sb.from("plans").select("code,title,amount,old_amount,hours,kind,sort,badge,description").eq("active", true);
+    const { data } = await sb.from("plans").select("code,title,amount,old_amount,hours,kind,sort,badge,description,scope").eq("active", true);
     state.plans = {}; (data || []).forEach((p) => { state.plans[p.code] = p; });
   }
-  const subPlans = () => Object.values(state.plans).filter((p) => p.kind !== "rent").sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.amount - b.amount);
+  const adultPlans = () => Object.values(state.plans).filter((p) => p.kind !== "rent" && p.scope === "adult").sort((a, b) => a.amount - b.amount);
+  const subPlans = () => Object.values(state.plans).filter((p) => p.kind !== "rent" && p.scope !== "adult").sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.amount - b.amount);
   const rentPlan = () => Object.values(state.plans).find((p) => p.kind === "rent");
   const PAY = !!cfg.PAYMENTS_ENABLED;
   const planBtn = (p, movieId, title, price, sub) => `<button class="plan${p.badge ? " best" : ""}" data-buy="${esc(p.code)}" data-movie="${movieId ?? ""}" ${PAY ? "" : "disabled"}>
@@ -1004,7 +1006,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
       <p class="note">${m.kind === "series" ? "Бүх ангийг үзэхийн тулд багц эсвэл түрээс сонгоно уу." : "Багц эсвэл түрээс сонгоно уу."}</p>
       ${soonNote}
       ${rent && rentPrice ? planBtn(rent, m.id, m.kind === "series" ? "Зөвхөн энэ цуврал" : "Зөвхөн энэ кино", rentPrice, `${rent.hours} цагийн турш үзнэ`) : ""}
-      ${subPlans().map((p) => planBtn(p, m.id)).join("")}
+      ${(is18(m) ? adultPlans() : subPlans()).map((p) => planBtn(p, m.id)).join("")}
       <div class="msg" id="payMsg" role="status"></div>`;
     if ($("#movieDlg").open) $("#movieDlg").close();
     if (!$("#payDlg").open) $("#payDlg").showModal();
@@ -1013,7 +1015,8 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
     $("#menu").hidden = true;
     stopPolling();
     $("#payBody").innerHTML = `<h2 id="pTitle">Багц сонгох</h2><p class="note">Бүх кино, цувралыг хязгааргүй үзнэ.</p>${soonNote}
-      ${subPlans().map((p) => planBtn(p, null)).join("") || `<p class="note">Одоогоор идэвхтэй багц алга.</p>`}<div class="msg" id="payMsg" role="status"></div>`;
+      ${subPlans().map((p) => planBtn(p, null)).join("") || `<p class="note">Одоогоор идэвхтэй багц алга.</p>`}
+      ${adultPlans().length ? `<p class="note" style="margin-top:6px">18+ кинонууд тусдаа багцтай (энгийн багцад орохгүй):</p>` + adultPlans().map((p) => planBtn(p, null)).join("") : ""}<div class="msg" id="payMsg" role="status"></div>`;
     if (!$("#payDlg").open) $("#payDlg").showModal();
   }
   async function buy(plan, movieId) {
