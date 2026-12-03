@@ -1,0 +1,40 @@
+name: import-posters
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download remote posters listed in DB
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import io, json, re, urllib.request, urllib.parse
+          from PIL import Image
+          cfg = open("config.js", encoding="utf-8").read()
+          base = re.search(r'SUPABASE_URL\s*:\s*"([^"]+)"', cfg).group(1)
+          key = re.search(r'SUPABASE_ANON_KEY\s*:\s*"([^"]+)"', cfg).group(1)
+          q = base + "/rest/v1/movies?select=id,poster_url&poster_url=like." + urllib.parse.quote("*rdekzdmcajycojxutyqz*")
+          rows = json.load(urllib.request.urlopen(urllib.request.Request(q, headers={"apikey": key, "Authorization": "Bearer " + key})))
+          print(len(rows), "rows")
+          for r in rows:
+              try:
+                  data = urllib.request.urlopen(r["poster_url"], timeout=60).read()
+                  im = Image.open(io.BytesIO(data)).convert("RGB")
+                  if im.width > 600:
+                      im = im.resize((600, round(im.height * 600 / im.width)), Image.LANCZOS)
+                  im.save(f"posters/m{r['id']}.jpg", "JPEG", quality=80, optimize=True, progressive=True)
+                  print(r["id"], "ok", im.size)
+              except Exception as e:
+                  print(r["id"], "FAIL", e)
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posters/*.jpg
+          git commit -m "18+ постеруудыг репод хадгалав" || echo "no changes"
+          git push
