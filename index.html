@@ -771,7 +771,9 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
       matchCat(m, state.cat) &&
       (!q || [m.title, m.genre, ...(m.tags || []), m.description].some((v) => norm(v).includes(q))));
     const sort = state.view === "top" ? "top" : state.view === "new" ? "new" : state.sort;
-    return list.sort({ new: byNew, top: byTop, title: (a, b) => ready(a, b) || a.title.localeCompare(b.title, "mn") }[sort] || byNew);
+    list.sort({ new: byNew, top: byTop, title: (a, b) => ready(a, b) || a.title.localeCompare(b.title, "mn") }[sort] || byNew);
+    if (state.cat === "18+") list.sort((a, b) => !!b.poster_url - !!a.poster_url); // постергүйг хойно (тогтвортой эрэмбэ)
+    return list;
   }
   function renderBrowse() {
     const catLabel = CATS.find((c) => c.key === state.cat && !["all"].includes(c.key))?.label;
