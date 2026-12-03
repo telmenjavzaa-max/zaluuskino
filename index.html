@@ -155,6 +155,7 @@ nav.mob { display: none; }
 .badge.soon { background: #000b; box-shadow: none; }
 .badge.adult { left: 8px; right: auto; background: #000c; border: 1px solid #ff2d55; box-shadow: none; }
 .poster.locked img { filter: blur(18px) brightness(.55); transform: scale(1.15); }
+.poster.locked .p-title, .card:has(.poster.locked) .name { filter: blur(6px); user-select: none; }
 .poster.locked::after { content: "18+"; position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font: 700 30px/1 var(--title, sans-serif); color: #fff; text-shadow: 0 4px 18px #000; }
 #ageDlg { width: min(420px, calc(100vw - 32px)); }
 .age { padding: 28px 24px 24px; display: grid; gap: 14px; text-align: center; }
@@ -739,8 +740,9 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
   }
   function renderRows() {
     $("#homeView").appendChild($("#promo")); // дахин зурахад баннер устахгүй
-    const all = state.movies;
-    const cont = [...state.progress.values()].map((r) => all.find((m) => m.id === r.movie_id)).filter((m) => m && m.has_video);
+    const everything = state.movies;
+    const all = everything.filter((m) => !is18(m)); // 18+ кинонууд зөвхөн хамгийн сүүлийн 18+ мөрөнд
+    const cont = [...state.progress.values()].map((r) => everything.find((m) => m.id === r.movie_id)).filter((m) => m && m.has_video);
     let html = cont.length ? rowHTML("Үргэлжлүүлж үзэх", cont, null, "resume") : "";
     html += rowHTML("Шинээр нэмэгдсэн", [...all].sort(byNew).slice(0, 20), "new");
     html += rowHTML("Трейлер", all.filter((m) => m.trailer_url).sort(byNew).slice(0, 20), null, "trailer");
@@ -749,10 +751,11 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
     html += '<div id="promoSlot"></div>';
     html += rowHTML("Цуврал", all.filter((m) => m.kind === "series").sort(byNew), "series");
     if (state.user && state.favs.size) html += rowHTML("Миний жагсаалт", all.filter((m) => state.favs.has(m.id)), "favs");
-    CATS.filter((c) => !["new", "series", "all"].includes(c.key)).forEach((c) => {
+    CATS.filter((c) => !["new", "series", "all", "18+"].includes(c.key)).forEach((c) => {
       const l = all.filter((m) => matchCat(m, c.key)); if (l.length >= 3) html += rowHTML(c.label, l.sort(byNew), "cat:" + c.key);
     });
-    if (!all.length) html = `<div class="empty" style="margin-top:30px">Удахгүй шинэ кино, цуврал нэмэгдэнэ.</div><div id="promoSlot"></div>`;
+    const adult = everything.filter(is18); if (adult.length) html += rowHTML("18+", adult.sort(byNew).slice(0, 30), "cat:18+");
+    if (!everything.length) html = `<div class="empty" style="margin-top:30px">Удахгүй шинэ кино, цуврал нэмэгдэнэ.</div><div id="promoSlot"></div>`;
     $("#rows").innerHTML = html;
     const promo = $("#promo"); promo.hidden = !subPlans().length;
     const slot = $("#promoSlot"); if (slot) slot.replaceWith(promo);
@@ -761,6 +764,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
   function visible() {
     const q = norm(state.q.trim());
     let list = state.movies.filter((m) =>
+      (!is18(m) || state.cat === "18+" || state.view === "favs") &&
       (state.view !== "favs" || state.favs.has(m.id)) &&
       (state.view !== "new" || isNew(m) || true) &&
       (state.view !== "series" || m.kind === "series") &&
